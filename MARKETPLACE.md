@@ -22,6 +22,16 @@ Works fully offline on Windows, macOS and Linux. Your drawings never leave your 
 
 ---
 
+## Planmind CAD (desktop app)
+
+Need an AI to work with drawings outside VS Code? **[Planmind CAD](https://planmind.cc)** is a
+desktop app for Windows and Linux: open DXF/DWG, ask Claude or another AI app to measure, count,
+find and edit, and save a copy without touching the original file.
+
+Questions, bugs or feature ideas: **[join the Discord community](https://discord.gg/6y4P363VyB)**.
+
+---
+
 ## Why people install it
 
 **You received a DWG or DXF and can't open it.** No AutoCAD license, no trial signup, no
@@ -201,16 +211,6 @@ the drawing.
 | 🤖 AI coding | **[Bumeter — AI Coding Token Usage](https://marketplace.visualstudio.com/items?itemName=bumkom.bumeter)** | See where your Claude Code, Kiro and OpenCode tokens go | Quota and reset times · what consumed the quota · conversations ranked by tokens · skill costs · local only |
 | 🤖 AI coding | **[Claude Code Usage](https://marketplace.visualstudio.com/items?itemName=bumkom.bumeter-claude-usage)** | Claude Code quota and context size in the status bar | 5-hour and weekly quota · reset countdown · alerts at 80 % / 90 % · usage analytics · local only |
 | 🤖 AI coding | **[Claude Code Skills Manager](https://marketplace.visualstudio.com/items?itemName=bumkom.bumeter-claude-skills)** | Install, enable, disable and remove Claude Code skills | Install from skills.sh, git or a folder · token cost per skill · skills leaderboard · undo and trash recovery |
-
----
-
-## Planmind CAD (desktop app)
-
-Need an AI to work with drawings outside VS Code? **[Planmind CAD](https://planmind.cc)** is a
-desktop app for Windows and Linux: open DXF/DWG, ask Claude or another AI app to measure, count,
-find and edit, and save a copy without touching the original file.
-
-Questions, bugs or feature ideas: **[join the Discord community](https://discord.gg/6y4P363VyB)**.
 
 ---
 

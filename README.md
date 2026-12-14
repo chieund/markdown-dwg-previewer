@@ -21,6 +21,16 @@
 
 ![A multi-sheet architectural DWG drawing open in VS Code: the floor plan seen through its paper-space viewport, with the title block and legend](assets/marketplace-sheet.png)
 
+## Planmind CAD (desktop app)
+
+Need an AI to work with drawings outside VS Code? **[Planmind CAD](https://planmind.cc)** is a
+desktop app for Windows and Linux: open DXF/DWG, ask Claude or another AI app to measure, count,
+find and edit, and save a copy without touching the original file.
+
+Questions, bugs or feature ideas: **[join the Discord community](https://discord.gg/6y4P363VyB)**.
+
+---
+
 ## Why this DWG viewer
 
 - **Open DWG files without AutoCAD.** A built-in WebAssembly build of [GNU LibreDWG](https://www.gnu.org/software/libredwg/) reads the drawing. Nothing to install, no account, no trial.
@@ -264,16 +274,6 @@ To debug: open this project in VS Code, press **F5** to launch the Extension Dev
 | 🤖 AI coding | **[Claude Code Skills Manager](https://marketplace.visualstudio.com/items?itemName=bumkom.bumeter-claude-skills)** | Install, enable, disable and remove Claude Code skills | Install from skills.sh, git or a folder · token cost per skill · skills leaderboard · undo and trash recovery |
 
 If this extension saved you an AutoCAD launch or a license, **[buy me a coffee ☕](https://buymeacoffee.com/bumkom)**.
-
-## Planmind CAD (desktop app)
-
-Need an AI to work with drawings outside VS Code? **[Planmind CAD](https://planmind.cc)** is a
-desktop app for Windows and Linux: open DXF/DWG, ask Claude or another AI app to measure, count,
-find and edit, and save a copy without touching the original file.
-
-Questions, bugs or feature ideas: **[join the Discord community](https://discord.gg/6y4P363VyB)**.
-
----
 
 ## License
 
