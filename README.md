@@ -21,6 +21,10 @@
 
 ![A multi-sheet architectural DWG drawing open in VS Code: the floor plan seen through its paper-space viewport, with the title block and legend](assets/marketplace-sheet.png)
 
+<p align="center">
+  <a href="https://planmind.cc"><img src="assets/planmind-cad-128.png" alt="Planmind CAD logo" width="72"></a>
+</p>
+
 ## Planmind CAD (desktop app)
 
 Need an AI to work with drawings outside VS Code? **[Planmind CAD](https://planmind.cc)** is a

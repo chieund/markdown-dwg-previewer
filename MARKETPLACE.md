@@ -22,6 +22,10 @@ Works fully offline on Windows, macOS and Linux. Your drawings never leave your 
 
 ---
 
+<p align="center">
+  <a href="https://planmind.cc"><img src="assets/planmind-cad-128.png" alt="Planmind CAD logo" width="72"></a>
+</p>
+
 ## Planmind CAD (desktop app)
 
 Need an AI to work with drawings outside VS Code? **[Planmind CAD](https://planmind.cc)** is a
