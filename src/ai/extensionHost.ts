@@ -20,6 +20,10 @@ import { DwgEditorProvider } from '../dwgEditorProvider';
 import type { DrawingStore } from './drawingStore';
 import type { PreviewBridge } from './previewBridge';
 
+/** Product and community links shown in the AI connect menu. */
+const PLANMIND_URL = 'https://planmind.cc';
+const DISCORD_URL = 'https://discord.gg/6y4P363VyB';
+
 const TOKEN_KEY = 'dwgPreviewer.ai.token';
 const PUBLISH_MS = 20_000;
 
@@ -271,10 +275,12 @@ export function startAiFeature(
     const choice = await vscode.window.showInformationMessage(
       `Claude Code was not found. Run this in a terminal where \`claude\` works (replace <token> with the token from "Show setup for other agents"): ${claudeAddCommandText(url)}`,
       'Copy command',
-      'Open docs'
+      'Open docs',
+      'Join Discord'
     );
     if (choice === 'Copy command') await vscode.env.clipboard.writeText(claudeAddCommandText(url));
     else if (choice === 'Open docs') await vscode.env.openExternal(vscode.Uri.parse(MCP_DOCS_URL));
+    else if (choice === 'Join Discord') await vscode.env.openExternal(vscode.Uri.parse(DISCORD_URL));
   }
 
   async function connect(): Promise<boolean> {
@@ -407,6 +413,8 @@ export function startAiFeature(
           'Disconnect Claude Code',
           ...FILE_AGENTS.map((a) => `Disconnect ${a.name}`),
           'Show setup for other agents',
+          'Planmind CAD for desktop (planmind.cc)',
+          'Get help on Discord',
         ],
         { placeHolder: 'Connect AI agents to the drawing tools' }
       );
@@ -416,6 +424,9 @@ export function startAiFeature(
       else if (pick === 'Disconnect Claude Code') await disconnect();
       else if (connecting) await connectFile(connecting);
       else if (disconnecting) await disconnectFile(disconnecting);
+      else if (pick === 'Planmind CAD for desktop (planmind.cc)')
+        await vscode.env.openExternal(vscode.Uri.parse(PLANMIND_URL));
+      else if (pick === 'Get help on Discord') await vscode.env.openExternal(vscode.Uri.parse(DISCORD_URL));
       else if (pick) {
         await ensureStarted();
         const cur = current();

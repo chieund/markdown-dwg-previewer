@@ -15,6 +15,8 @@
   <img alt="Works on Windows, macOS and Linux" src="https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-lightgrey">
   <img alt="Works offline" src="https://img.shields.io/badge/offline-100%25%20local-success">
   <a href="https://buymeacoffee.com/bumkom"><img alt="Buy me a coffee" src="https://img.shields.io/badge/Buy%20me%20a%20coffee-FFDD00?logo=buymeacoffee&logoColor=black"></a>
+  <a href="https://planmind.cc"><img alt="Planmind CAD — desktop CAD for AI" src="https://img.shields.io/badge/Planmind%20CAD-desktop%20app-5cd3ff?labelColor=0c1d44"></a>
+  <a href="https://discord.gg/6y4P363VyB"><img alt="Join the Discord" src="https://img.shields.io/badge/Discord-join%20the%20community-5865F2?logo=discord&logoColor=white"></a>
 </p>
 
 ![A multi-sheet architectural DWG drawing open in VS Code: the floor plan seen through its paper-space viewport, with the title block and legend](assets/marketplace-sheet.png)
@@ -262,6 +264,16 @@ To debug: open this project in VS Code, press **F5** to launch the Extension Dev
 | 🤖 AI coding | **[Claude Code Skills Manager](https://marketplace.visualstudio.com/items?itemName=bumkom.bumeter-claude-skills)** | Install, enable, disable and remove Claude Code skills | Install from skills.sh, git or a folder · token cost per skill · skills leaderboard · undo and trash recovery |
 
 If this extension saved you an AutoCAD launch or a license, **[buy me a coffee ☕](https://buymeacoffee.com/bumkom)**.
+
+## Planmind CAD (desktop app)
+
+Need an AI to work with drawings outside VS Code? **[Planmind CAD](https://planmind.cc)** is a
+desktop app for Windows and Linux: open DXF/DWG, ask Claude or another AI app to measure, count,
+find and edit, and save a copy without touching the original file.
+
+Questions, bugs or feature ideas: **[join the Discord community](https://discord.gg/6y4P363VyB)**.
+
+---
 
 ## License
 

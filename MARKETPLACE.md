@@ -2,6 +2,9 @@
 
 **Open any `.dwg` or `.dxf` drawing straight in VS Code. No AutoCAD. No license. No conversion step.**
 
+[![Planmind CAD — desktop CAD for AI](https://img.shields.io/badge/Planmind%20CAD-desktop%20app-5cd3ff?labelColor=0c1d44)](https://planmind.cc)
+[![Join the Discord](https://img.shields.io/badge/Discord-join%20the%20community-5865F2?logo=discord&logoColor=white)](https://discord.gg/6y4P363VyB)
+
 Someone sends you a DWG file. You don't have AutoCAD — or you do, but launching it just to
 glance at a floor plan is absurd. Install this extension, double-click the file, and the
 drawing opens in your editor: pan it, zoom it, turn layers on and off, flip between sheets,
@@ -198,6 +201,16 @@ the drawing.
 | 🤖 AI coding | **[Bumeter — AI Coding Token Usage](https://marketplace.visualstudio.com/items?itemName=bumkom.bumeter)** | See where your Claude Code, Kiro and OpenCode tokens go | Quota and reset times · what consumed the quota · conversations ranked by tokens · skill costs · local only |
 | 🤖 AI coding | **[Claude Code Usage](https://marketplace.visualstudio.com/items?itemName=bumkom.bumeter-claude-usage)** | Claude Code quota and context size in the status bar | 5-hour and weekly quota · reset countdown · alerts at 80 % / 90 % · usage analytics · local only |
 | 🤖 AI coding | **[Claude Code Skills Manager](https://marketplace.visualstudio.com/items?itemName=bumkom.bumeter-claude-skills)** | Install, enable, disable and remove Claude Code skills | Install from skills.sh, git or a folder · token cost per skill · skills leaderboard · undo and trash recovery |
+
+---
+
+## Planmind CAD (desktop app)
+
+Need an AI to work with drawings outside VS Code? **[Planmind CAD](https://planmind.cc)** is a
+desktop app for Windows and Linux: open DXF/DWG, ask Claude or another AI app to measure, count,
+find and edit, and save a copy without touching the original file.
+
+Questions, bugs or feature ideas: **[join the Discord community](https://discord.gg/6y4P363VyB)**.
 
 ---
 
