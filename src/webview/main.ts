@@ -40,6 +40,8 @@ import {
 import { renderDiff } from './diffView';
 import { legibleColor } from './contrast';
 import { measureRuler, snapPoint } from './measureTool';
+import { closeModel3d, showModel3dData, showModel3dOpen } from './model3dView';
+import type { Model3dDataMessage, Model3dErrorMessage, Model3dOpenMessage, Model3dPayload, SiblingModel3d } from '../shared/types3d';
 
 declare function acquireVsCodeApi(): { postMessage(msg: unknown): void };
 
@@ -384,6 +386,40 @@ function buildEmptyState(page: DxfPage, hiddenLayers: Set<string>): HTMLElement 
     : 'This sheet holds no 2D geometry. Drawings built from 3D solids, meshes or ' +
       'surfaces have nothing for a 2D viewer to show. Open View → Output and pick ' +
       '"DWG Previewer" to see what was read from the file.';
+
+  // The same file may hold the 3D content the 2D pipeline skipped — offer it.
+  if (dxfModel3d?.meshes.length) {
+    const action = document.createElement('button');
+    action.className = 'dwg-empty-action';
+    action.textContent = 'Open 3D view';
+    action.addEventListener('click', () => {
+      if (!dxfModel3d) return;
+      showModel3dData(
+        root,
+        {
+          type: 'MODEL3D_DATA',
+          name: scene?.pages[scene.pageIndex]?.name ?? 'drawing',
+          meshes: dxfModel3d.meshes,
+          skippedEntityTypes: dxfModel3d.skippedEntityTypes,
+          truncated: dxfModel3d.truncated,
+        },
+        backTo2d
+      );
+    });
+    box.appendChild(action);
+  }
+
+  // Or the drawing may be a stub with the real model beside it.
+  if (siblingModel3d) {
+    const action = document.createElement('button');
+    action.className = 'dwg-empty-action';
+    action.textContent = `Open "${siblingModel3d.name}"`;
+    action.addEventListener('click', () => {
+      if (!siblingModel3d) return;
+      vscodeApi.postMessage({ type: 'OPEN_3D_SIBLING', path: siblingModel3d.path });
+    });
+    box.appendChild(action);
+  }
 
   const elsewhere = scene?.pages.findIndex(
     (candidate, index) => index !== scene!.pageIndex && candidate.entities.length > 0
@@ -1149,6 +1185,67 @@ function renderScene(
 
 let toolbarEl: HTMLElement | null = null;
 
+/** 3D content parsed out of the current DXF file, if it has any. */
+let dxfModel3d: Model3dPayload | null = null;
+/** A 3D model beside an empty drawing, offered when the sheet draws nothing. */
+let siblingModel3d: SiblingModel3d | null = null;
+/** The 2D warnings, kept so the toggle back to the sheet can re-show them. */
+let warnings2d: string[] = [];
+
+/**
+ * Offers the file's 3D content as a toolbar toggle. A drawing can hold both a
+ * 2D sheet and 3D solids; each side gets a button back to the other.
+ */
+function add3dToggle(payload: Model3dPayload): void {
+  dxfModel3d = payload;
+  if (!toolbarEl || !payload.meshes.length) return;
+  const button = document.createElement('button');
+  button.className = 'dwg-layer-button';
+  button.textContent = '3D';
+  button.title = 'Show this file in a 3D view';
+  button.addEventListener('click', () => {
+    if (!dxfModel3d) return;
+    showModel3dData(
+      root,
+      {
+        type: 'MODEL3D_DATA',
+        name: scene?.pages[scene.pageIndex]?.name ?? 'drawing',
+        meshes: dxfModel3d.meshes,
+        skippedEntityTypes: dxfModel3d.skippedEntityTypes,
+        truncated: dxfModel3d.truncated,
+      },
+      backTo2d
+    );
+  });
+  toolbarEl.appendChild(button);
+}
+
+/** Back from the 3D view: the scene is still in memory, so redraw the sheet. */
+function backTo2d(): void {
+  if (!scene) return;
+  closeModel3d();
+  renderScene(scene.pages, scene.skippedEntityTypes, warnings2d, objects, scene.insunits);
+  if (dxfModel3d) add3dToggle(dxfModel3d);
+  if (siblingModel3d) addSibling3dButton(siblingModel3d);
+}
+
+/**
+ * Offers the 3D model beside an empty drawing. The host resolves the file and,
+ * for IFC/STEP, confirms the engine download — the button just asks.
+ */
+function addSibling3dButton(sibling: SiblingModel3d): void {
+  if (!toolbarEl) return;
+  const button = document.createElement('button');
+  button.className = 'dwg-layer-button';
+  const ext = sibling.name.split('.').pop() ?? sibling.format;
+  button.textContent = `Open 3D model (.${ext})`;
+  button.title = `This drawing has no geometry of its own, but "${sibling.name}" sits beside it`;
+  button.addEventListener('click', () => {
+    vscodeApi.postMessage({ type: 'OPEN_3D_SIBLING', path: sibling.path });
+  });
+  toolbarEl.appendChild(button);
+}
+
 /**
  * A reload that fails — typically the file read mid-save — must not replace a
  * drawing the user is looking at with an error page; the next save will fix it.
@@ -1325,19 +1422,39 @@ window.addEventListener('message', (event) => {
     return;
   }
   const message = event.data as
-    | { type: 'DXF_DATA'; pages: DxfPage[]; skippedEntityTypes: string[]; warnings?: string[]; objects?: ObjectInfo[]; units?: number; key?: DrawingKey }
+    | { type: 'DXF_DATA'; pages: DxfPage[]; skippedEntityTypes: string[]; warnings?: string[]; objects?: ObjectInfo[]; units?: number; key?: DrawingKey; model3d?: Model3dPayload; siblingModel3d?: SiblingModel3d }
     | { type: 'DXF_ERROR'; message: string }
     | { type: 'DIFF_DATA'; diff: DrawingDiff }
-    | { type: 'DXF_PROGRESS'; stage: string };
+    | { type: 'DXF_PROGRESS'; stage: string }
+    | Model3dOpenMessage
+    | Model3dDataMessage
+    | Model3dErrorMessage;
 
   if (message.type === 'DXF_DATA') {
     try {
       renderScene(message.pages, message.skippedEntityTypes, message.warnings, message.objects, message.units);
       // Only a drawing that rendered has a key the agent may use
       drawingKey = message.key;
+      warnings2d = message.warnings ?? [];
+      siblingModel3d = message.siblingModel3d ?? null;
+      // 3D content parsed out of the same file: a toggle over the 2D view offers it
+      if (message.model3d) add3dToggle(message.model3d);
+      else dxfModel3d = null;
+      // An empty drawing with a real 3D model beside it points at that model
+      if (siblingModel3d) addSibling3dButton(siblingModel3d);
     } catch (err) {
       showError(`Error rendering drawing:\n${describe(err)}`);
     }
+  } else if (message.type === 'MODEL3D_OPEN') {
+    drawingKey = undefined;
+    showModel3dOpen(root, message);
+  } else if (message.type === 'MODEL3D_DATA') {
+    drawingKey = undefined;
+    showModel3dData(root, message);
+  } else if (message.type === 'MODEL3D_ERROR') {
+    drawingKey = undefined;
+    closeModel3d();
+    showError(message.message);
   } else if (message.type === 'DIFF_DATA') {
     // The same bundle serves the comparison panel
     try {

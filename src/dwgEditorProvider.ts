@@ -7,6 +7,8 @@ import type { DrawingStore } from './ai/drawingStore';
 import type { PreviewBridge } from './ai/previewBridge';
 import type { DrawingKey } from './shared/types';
 import { previewSource } from './previewSource';
+import { model3dFormatOfExtension, type Model3dFormat, type SiblingModel3d } from './shared/types3d';
+import { ensureWasmAsset, OCCT_WASM, WEB_IFC_WASM, type WasmAsset } from './threeD/assetManager';
 
 /** CAD software writes a file in several steps; wait for it to settle before re-reading. */
 const RELOAD_DEBOUNCE_MS = 300;
@@ -31,7 +33,23 @@ export class DwgEditorProvider implements vscode.CustomReadonlyEditorProvider {
     document: vscode.CustomDocument,
     webviewPanel: vscode.WebviewPanel
   ): Promise<void> {
-    webviewPanel.webview.options = { enableScripts: true };
+    const model3dFormat = model3dFormatOfExtension(path.extname(document.uri.fsPath));
+    if (model3dFormat && model3dFormat !== 'dxf3d') {
+      this.resolve3dEditor(document, webviewPanel, model3dFormat);
+      return;
+    }
+
+    webviewPanel.webview.options = {
+      enableScripts: true,
+      // Named explicitly so a 3D model beside an empty drawing — and the
+      // engines in storage — stay fetchable when the drawing is not in a
+      // workspace folder (defaults only cover workspace + extension dir).
+      localResourceRoots: [
+        this.context.extensionUri,
+        ...(document.uri.scheme === 'file' ? [vscode.Uri.file(path.dirname(document.uri.fsPath))] : []),
+        this.context.globalStorageUri,
+      ],
+    };
     webviewPanel.webview.html = webviewHtml(webviewPanel.webview, this.context.extensionUri);
 
     const source = previewSource(document.uri, realPath);
@@ -69,7 +87,10 @@ export class DwgEditorProvider implements vscode.CustomReadonlyEditorProvider {
         const { key: drawingKey, parsed } = await store.get(key, {
           progress: (stage) => post(run, { type: 'DXF_PROGRESS', stage }),
         });
-        post(run, { type: 'DXF_DATA', key: drawingKey, ...parsed });
+        // A drawing that draws nothing but has a 3D model beside it — the way
+        // Planmind pairs a stub DXF with its `.model.glb` — offers that model.
+        const siblingModel3d = findSiblingModel3d(document.uri, parsed);
+        post(run, { type: 'DXF_DATA', key: drawingKey, siblingModel3d, ...parsed });
         if (!disposed && run === generation) {
           lastKey = drawingKey;
           registration?.loaded();
@@ -96,6 +117,8 @@ export class DwgEditorProvider implements vscode.CustomReadonlyEditorProvider {
           }
         } else if (message?.type === 'CONNECT_AI') {
           void vscode.commands.executeCommand('dwgPreviewer.connectAgents');
+        } else if (message?.type === 'OPEN_3D_SIBLING' && typeof message.path === 'string') {
+          void this.openSibling3d(webviewPanel.webview, message.path);
         } else if (message?.type === 'COPY') {
           // A webview can be denied clipboard access; the host is not.
           if (typeof message.text === 'string') void vscode.env.clipboard.writeText(message.text);
@@ -126,6 +149,132 @@ export class DwgEditorProvider implements vscode.CustomReadonlyEditorProvider {
     });
   }
 
+  /**
+   * Opens a 3D model (GLB/GLTF/IFC/STEP). Parsing happens in the webview — the
+   * host only hands over a webview URI for the file, so multi-hundred-MB models
+   * never cross the message channel. The file's folder is a webview resource
+   * root, since a .gltf may load sibling buffers and textures.
+   */
+  private resolve3dEditor(
+    document: vscode.CustomDocument,
+    webviewPanel: vscode.WebviewPanel,
+    format: Exclude<Model3dFormat, 'dxf3d'>
+  ): void {
+    if (document.uri.scheme !== 'file') {
+      webviewPanel.webview.options = { enableScripts: true };
+      webviewPanel.webview.html = webviewHtml(webviewPanel.webview, this.context.extensionUri);
+      const registration = webviewPanel.webview.onDidReceiveMessage((message) => {
+        if (message?.type === 'READY') {
+          void webviewPanel.webview.postMessage({
+            type: 'MODEL3D_ERROR',
+            message: '3D preview works on files on disk. This one comes from ' +
+              `${document.uri.scheme} (a revision or a virtual file), which has no bytes to read.`,
+          });
+        }
+      });
+      webviewPanel.onDidDispose(() => registration.dispose());
+      return;
+    }
+
+    webviewPanel.webview.options = {
+      enableScripts: true,
+      localResourceRoots: [
+        // Setting the list replaces the defaults, so the extension's own bundle
+        // (out/webview/main.js) must be named here or the page loads no script.
+        this.context.extensionUri,
+        vscode.Uri.file(path.dirname(document.uri.fsPath)),
+        // Where the IFC/STEP WASM engines are stored after their one-time download
+        this.context.globalStorageUri,
+      ],
+    };
+    webviewPanel.webview.html = webviewHtml(webviewPanel.webview, this.context.extensionUri);
+
+    let disposed = false;
+    /** Which formats need a WASM engine, and which one — resolved before the webview loads. */
+    const engines: Partial<Record<Exclude<Model3dFormat, 'dxf3d'>, WasmAsset>> = {
+      ifc: WEB_IFC_WASM,
+      step: OCCT_WASM,
+    };
+
+    const send = async () => {
+      if (disposed) return;
+      let engineUri: string | undefined;
+      const engine = engines[format];
+      if (engine) {
+        try {
+          // First open confirms and downloads; later opens find the file already stored.
+          engineUri = webviewPanel.webview.asWebviewUri(await ensureWasmAsset(this.context, engine)).toString();
+        } catch (err) {
+          if (!disposed) {
+            void webviewPanel.webview.postMessage({
+              type: 'MODEL3D_ERROR',
+              message: err instanceof Error ? err.message : String(err),
+            });
+          }
+          return;
+        }
+      }
+      if (disposed) return;
+      void webviewPanel.webview.postMessage({
+        type: 'MODEL3D_OPEN',
+        format,
+        fileUri: webviewPanel.webview.asWebviewUri(document.uri).toString(),
+        name: path.basename(document.uri.fsPath),
+        engineUri,
+      });
+    };
+
+    const subscription = webviewPanel.webview.onDidReceiveMessage((message) => {
+      if (message?.type === 'READY') void send();
+    });
+
+    // CAD software writes a file in several steps; wait for it to settle before re-reading.
+    const reload = debounce(() => void send(), RELOAD_DEBOUNCE_MS);
+    const watcher = vscode.workspace.createFileSystemWatcher(
+      new vscode.RelativePattern(
+        vscode.Uri.file(path.dirname(document.uri.fsPath)),
+        path.basename(document.uri.fsPath)
+      )
+    );
+    watcher.onDidChange(() => reload());
+    watcher.onDidCreate(() => reload());
+
+    webviewPanel.onDidDispose(() => {
+      disposed = true;
+      subscription.dispose();
+      reload.cancel();
+      watcher.dispose();
+    });
+  }
+
+  /**
+   * Opens the 3D model beside an empty drawing, in this same editor. The
+   * engine download (IFC, STEP) is confirmed here, on the click, not before.
+   */
+  private async openSibling3d(webview: vscode.Webview, filePath: string): Promise<void> {
+    const format = model3dFormatOfExtension(path.extname(filePath));
+    if (!format || format === 'dxf3d') return;
+    try {
+      let engineUri: string | undefined;
+      const engine = format === 'ifc' ? WEB_IFC_WASM : format === 'step' ? OCCT_WASM : undefined;
+      if (engine) {
+        engineUri = webview.asWebviewUri(await ensureWasmAsset(this.context, engine)).toString();
+      }
+      void webview.postMessage({
+        type: 'MODEL3D_OPEN',
+        format,
+        fileUri: webview.asWebviewUri(vscode.Uri.file(filePath)).toString(),
+        name: path.basename(filePath),
+        engineUri,
+      });
+    } catch (err) {
+      void webview.postMessage({
+        type: 'MODEL3D_ERROR',
+        message: err instanceof Error ? err.message : String(err),
+      });
+    }
+  }
+
   private async saveExport(source: vscode.Uri, format: 'svg' | 'png' | 'csv', data: string): Promise<void> {
     const suggestedName = `${path.basename(source.fsPath, path.extname(source.fsPath))}.${format}`;
     const target = await vscode.window.showSaveDialog({
@@ -154,4 +303,26 @@ function realPath(p: string): string {
   } catch {
     return p;
   }
+}
+
+/** Model formats offered for a stub drawing, in the order a user would prefer them. */
+const SIBLING_MODEL_EXTENSIONS = ['glb', 'ifc', 'step', 'stp', 'gltf'];
+
+/**
+ * The 3D model beside a drawing that holds no geometry at all — Planmind's
+ * stub DXFs pair with a `.model.glb` next to them. A drawing with any drawn
+ * entity on any page (or a virtual file) offers nothing.
+ */
+function findSiblingModel3d(uri: vscode.Uri, parsed: { pages: { entities: unknown[] }[] }): SiblingModel3d | undefined {
+  if (uri.scheme !== 'file') return undefined;
+  if (parsed.pages.some((page) => page.entities.length > 0)) return undefined;
+  const base = path.basename(uri.fsPath, path.extname(uri.fsPath));
+  for (const ext of SIBLING_MODEL_EXTENSIONS) {
+    const candidate = path.join(path.dirname(uri.fsPath), `${base}.model.${ext}`);
+    const format = model3dFormatOfExtension(ext);
+    if (format && format !== 'dxf3d' && fs.existsSync(candidate)) {
+      return { format, name: path.basename(candidate), path: candidate };
+    }
+  }
+  return undefined;
 }

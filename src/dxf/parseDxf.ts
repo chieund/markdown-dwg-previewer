@@ -52,6 +52,8 @@ import {
 } from './measure';
 import { RawViewport, scanViewports, viewportTransform } from './viewport';
 import { sampleSpline } from './spline';
+import { scanMeshes } from './mesh';
+import { collect3dModel } from './scene3d';
 import { computeBounds } from '../shared/bounds';
 import {
   Bounds,
@@ -84,7 +86,7 @@ const INTENTIONALLY_NOT_DRAWN = new Set(['ATTDEF', 'ATTRIB', 'SEQEND', 'VERTEX']
  */
 const READ_TYPES = new Set([
   '3DFACE', 'ARC', 'ATTDEF', 'CIRCLE', 'DIMENSION', 'ELLIPSE', 'INSERT', 'LINE', 'LWPOLYLINE',
-  'MTEXT', 'POINT', 'POLYLINE', 'SOLID', 'SPLINE', 'TEXT',
+  'MESH', 'MTEXT', 'POINT', 'POLYLINE', 'SOLID', 'SPLINE', 'TEXT',
   'HATCH', 'ATTRIB', 'VIEWPORT', 'VERTEX', 'SEQEND',
   'ACAD_TABLE', 'MULTILEADER', 'LEADER',
 ]);
@@ -93,6 +95,9 @@ const READ_TYPES = new Set([
 const MAX_BLOCK_DEPTH = 16;
 
 const CIRCLE_SAMPLE_SEGMENTS = 64;
+
+/** Face outlines drawn per MESH in the 2D view — more than this belongs to the 3D view. */
+const MESH_MAX_OUTLINES = 10_000;
 
 /**
  * Most entities one parse may produce. INSERT arrays multiply (rows × columns,
@@ -123,7 +128,7 @@ const VISITS_PER_ENTITY = 20;
  */
 const DIMENSION_TEXT_HEIGHT = 2.5;
 
-interface ParseContext {
+export interface ParseContext {
   layers: Record<string, ILayer>;
   blocks: Record<string, IBlock>;
   skippedEntityTypes: Set<string>;
@@ -576,6 +581,7 @@ export function parseDxf(text: string, options: ParseOptions = {}): ParsedDxf {
   const dxf = parseWithRecovery(text);
   const extras = scanEntityExtras(text);
   injectHatches(text, dxf, extras);
+  injectMeshes(text, dxf, extras);
   const unreadableAnnotations = injectAnnotations(text, dxf, extras);
 
   const styles = scanTextStyles(text);
@@ -740,6 +746,10 @@ export function parseDxf(text: string, options: ParseOptions = {}): ParsedDxf {
     objects: context.objects,
     skippedEntityTypes: Array.from(context.skippedEntityTypes),
   };
+  // 3D content rides along with the 2D pages; the webview offers it as a view
+  // toggle. Nothing here changes what the 2D pipeline drew.
+  const model3d = collect3dModel(rawModelEntities, context);
+  if (model3d) result.model3d = model3d;
   if (context.dimensions.length > 0) result.dimensions = context.dimensions;
   const units = readInsertUnits(dxf);
   if (units !== undefined) result.units = units;
@@ -999,6 +1009,43 @@ function injectHatches(
 }
 
 /**
+ * Feeds MESH entities back into the parsed drawing.
+ *
+ * dxf-parser has no MESH reader and drops the entity, so 3D models built from
+ * meshes vanish. scanMeshes recovers them from the raw text and they splice in
+ * like any other entity: mapEntity draws their face outlines projected flat,
+ * and the 3D collector picks their real coordinates up.
+ */
+function injectMeshes(
+  text: string,
+  dxf: ReturnType<DxfParser['parseSync']>,
+  extras: EntityExtras
+): void {
+  if (!dxf) return;
+
+  const pending = new Map<IEntity[], IEntity[]>();
+  for (const mesh of scanMeshes(text)) {
+    const pseudoEntity = {
+      type: 'MESH',
+      handle: mesh.handle,
+      layer: mesh.layer,
+      colorIndex: mesh.colorIndex,
+      color: mesh.colorIndex !== undefined ? aciToTrueColor(mesh.colorIndex) : undefined,
+      inPaperSpace: mesh.inPaperSpace,
+      vertices: mesh.vertices,
+      faces: mesh.faces,
+    } as unknown as IEntity;
+
+    const list = mesh.blockName ? dxf.blocks?.[mesh.blockName]?.entities : dxf.entities;
+    if (!list) continue;
+    if (!pending.has(list)) pending.set(list, []);
+    pending.get(list)!.push(pseudoEntity);
+  }
+
+  for (const [list, meshes] of pending) mergeInFileOrder(list, meshes, extras);
+}
+
+/**
  * Feeds tables and leaders back into the parsed drawing, like hatches: they are
  * scanned from the raw text and spliced in at their place in the draw order.
  * Returns the types that could not be read (a table whose block is missing).
@@ -1218,7 +1265,7 @@ interface BlockHost {
  * in the AEC sample that inflated layer 0 to 1838 entities against 60 actually
  * drawn on it, so hiding "FURNITURE" left the furniture on screen.
  */
-function resolveLayer(raw: IEntity, host: BlockHost | null): string {
+export function resolveLayer(raw: IEntity, host: BlockHost | null): string {
   const layer = raw.layer ?? '0';
   if (host && layer === '0') return host.layer;
   return layer;
@@ -1653,6 +1700,23 @@ function mapEntity(
       return drawn;
     }
 
+    case 'MESH': {
+      // Injected from raw text; each face is drawn as an outline, projected
+      // flat like a 3DFACE — the real 3D rendering lives in the 3D view.
+      const e = raw as unknown as { vertices?: (Point2D & { z?: number })[]; faces?: number[][] };
+      const vertices = e.vertices ?? [];
+      const drawn: DxfEntity[] = [];
+      for (const face of (e.faces ?? []).slice(0, MESH_MAX_OUTLINES)) {
+        const shift = face.some((i) => i >= vertices.length) && face.every((i) => i >= 1) ? 1 : 0;
+        const points = face
+          .map((i) => vertices[i - shift])
+          .filter((p): p is Point2D & { z?: number } => !!p && Number.isFinite(p.x) && Number.isFinite(p.y))
+          .map((p) => applyToPoint(m, p));
+        if (points.length >= 3) drawn.push({ type: 'POLYLINE', layer, color, points, closed: true });
+      }
+      return drawn;
+    }
+
     default:
       if (!INTENTIONALLY_NOT_DRAWN.has(raw.type)) context.skippedEntityTypes.add(raw.type);
       return [];
@@ -1880,7 +1944,7 @@ function sampleArc(
  * the INSERT's layer, so BYLAYER colour follows it the same way the layer
  * panel does.
  */
-function resolveColor(raw: IEntity, layer: string, context: ParseContext, blockColor: string | null): string {
+export function resolveColor(raw: IEntity, layer: string, context: ParseContext, blockColor: string | null): string {
   const index = raw.colorIndex;
   // 0 = BYBLOCK (inherit from the INSERT that placed this entity),
   // 256 = BYLAYER, anything else is the entity's own color.

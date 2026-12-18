@@ -64,6 +64,10 @@ next to the code that parses them.
 - **Instant preview** — double-click a `.dwg` or `.dxf` file, that's the whole workflow
 - **DXF opens with no conversion at all** — DXF is the format this extension reads natively,
   so those files skip straight to rendering
+- **3D models too** — `.glb`, `.gltf`, `.ifc` (BIM) and `.step` open in an orbitable 3D view with
+  colour, transparency, wireframe and view presets; a DXF that holds 3D solids' faces and meshes
+  offers a 3D view button right beside the 2D sheet. The IFC and STEP engines (~2 MB / ~7 MB)
+  download once on first use, so the extension itself stays small.
 - **Pan and zoom** — scroll to zoom toward the cursor, drag to pan, double-click to fit
 - **Layer control** — show or hide any layer, with an entity count for each
 - **Find (Ctrl+F)** — search text, attributes (part numbers, door tags — hidden ones too), block
@@ -111,7 +115,9 @@ R14 through 2020 and later (AC1014 – AC1032).
 No — this is a viewer. Your files are opened read-only and are never modified.
 
 **Are my files uploaded anywhere?**
-Never. Everything runs locally inside VS Code, and it works with no internet connection.
+Never. Everything runs locally inside VS Code. Drawings and models work with no internet
+connection at all; the one exception is the one-time IFC/STEP engine download above, which is a
+file download from a CDN — your files are never sent anywhere.
 
 **Does it work with DXF files?**
 Yes. `.dxf` files open directly and skip the conversion step entirely, so they load faster
@@ -123,8 +129,15 @@ The format is detected from the file's own header, not its name, so a DWG saved 
 still opens correctly.
 
 **Is 3D supported?**
-This is a 2D viewer. 3D drawings open, but solids are not rendered; 3DFACE geometry appears
-as wireframe.
+Yes — for 3D model files: `.glb`, `.gltf`, `.ifc` (BIM) and `.step` open in an orbitable 3D view.
+A DWG/DXF drawing's own 3D content (3DFACE, MESH, 3D polylines) is offered as a **3D** button next
+to the 2D sheet. `SOLID3D` (ACIS solids) inside DWG/DXF are still not converted; the toolbar names
+them when they are present.
+
+**Why does opening an IFC or STEP file ask to download something?**
+The 3D geometry engines (web-ifc, OpenCascade) are large, so instead of bundling them into every
+install they are downloaded once (~2 MB for IFC, ~7 MB for STEP) into the extension's storage after
+you confirm. After that, opening these files works offline like everything else.
 
 **A drawing looks incomplete — why?**
 The toolbar shows a banner naming every entity type in the drawing that this viewer can't draw
@@ -136,6 +149,8 @@ AutoCAD. Please report drawings that look wrong.
 
 ## What it can draw
 
+**2D — every DWG and DXF:**
+
 | | |
 |---|---|
 | **Geometry** | LINE · CIRCLE · ARC · POLYLINE · LWPOLYLINE · SPLINE · ELLIPSE |
@@ -144,7 +159,25 @@ AutoCAD. Please report drawings that look wrong.
 | **Blocks** | INSERT — nested, rotated, mirrored, scaled, and grid arrays (mirrored arcs, circles, polylines, text and hatches too) |
 | **Dimensions** | DIMENSION — drawn as AutoCAD laid it out: dimension and extension lines, arrowheads, text |
 | **Notes** | TABLE (schedules, cell text included) · MULTILEADER callouts · LEADER with arrowheads |
-| **Other** | POINT · 3DFACE · viewports on paper-space sheets |
+| **Other** | POINT · 3DFACE · MESH (face outlines) · viewports on paper-space sheets |
+
+**3D model files:**
+
+| | | |
+|---|---|---|
+| **GLB / glTF** | `.glb` `.gltf` | Materials and embedded textures; opens instantly, nothing to download |
+| **IFC (BIM)** | `.ifc` | IFC2x3 / IFC4 / IFC4x3, element colours and transparency; engine (~2 MB) downloads once |
+| **STEP** | `.step` `.stp` | Solids and assemblies, meshed on load; engine (~7 MB) downloads once |
+
+All three open in the same orbitable 3D view — drag to orbit, scroll to zoom, with Iso/Top/Front/Right
+presets, Fit, wireframe and a ground grid.
+
+**3D content inside a DWG or DXF** — 3DFACE, MESH, 3D polylines and polyface meshes — gets a **3D**
+button on the toolbar when present, showing the model as facets and wireframe beside the 2D sheet.
+A drawing that holds no geometry but has a `.model.glb` / `.model.ifc` / `.model.step` beside it (as
+Planmind exports them) offers an **Open 3D model** button instead. ACIS solids (`SOLID3D`) inside
+DWG/DXF are the one 3D type not yet converted; the toolbar always names what a drawing holds that
+cannot be drawn.
 
 Layers keep their colors and linetypes from the original drawing; line weights set directly
 on an object are kept too. Layers switched off in a DXF start hidden.

@@ -63,6 +63,16 @@ That is the whole setup.
 - **Live reload** — the view refreshes when the file changes on disk and keeps your sheet, layers and zoom
 - **Vietnamese TCVN3 fonts** (`.Vn*`) display correctly
 
+### View 3D models
+
+- **GLB / glTF, IFC (BIM) and STEP open in the same editor** — orbit, zoom and pan with the mouse
+- **View presets** — Iso, Top, Front, Right, plus Fit; wireframe and ground-grid toggles
+- **IFC colours and transparency** — element styles come from the file; unstyled elements stay visible
+- **DXF 3D content** — a drawing whose model space holds 3DFACEs, meshes or 3D polylines offers a
+  **3D** button next to the 2D sheet, so both views share one file
+- **Small download** — the IFC and STEP geometry engines are downloaded once (~2 MB and ~7 MB)
+  the first time such a file is opened, not bundled into the extension
+
 ### Find text, attributes and blocks
 
 ![Find (Ctrl+F) zoomed onto the LOBBY label, with the inspector showing its layer, handle and position](assets/marketplace-find.png)
@@ -125,6 +135,8 @@ The extension runs a local [Model Context Protocol](https://modelcontextprotocol
 **DXF:** ASCII DXF opens directly, with no conversion step. Binary DXF is not supported and says so instead of opening blank.
 The format is detected from the file header, so a DWG saved as `.dxf` still opens.
 
+### 2D drawings — DWG / DXF
+
 | Category | Entities |
 |----------|----------|
 | Geometry | LINE · CIRCLE · ARC · POLYLINE · LWPOLYLINE · SPLINE · ELLIPSE |
@@ -133,9 +145,34 @@ The format is detected from the file header, so a DWG saved as `.dxf` still open
 | Blocks | INSERT (nested, rotated, mirrored, scaled, grid arrays) |
 | Dimensions | DIMENSION — dimension and extension lines, arrowheads, text |
 | Notes | TABLE (schedules, with their cell text) · MULTILEADER callouts · LEADER with arrowheads |
-| Other | POINT · 3DFACE (flattened wireframe) · paper-space viewports |
+| Other | POINT · 3DFACE (flattened wireframe) · MESH (face outlines) · paper-space viewports |
 
-This is a 2D viewer: 3D solids are not drawn. The toolbar names every entity type in a drawing that it cannot draw yet (WIPEOUT and 3D solids are the common ones).
+### 3D models — GLB / glTF / IFC / STEP
+
+| Format | Extensions | What you get |
+|--------|------------|--------------|
+| glTF binary | `.glb` | Opens instantly, no extra download. Materials and embedded textures render; no DRACO/KTX2 compression. |
+| glTF JSON | `.gltf` | Same viewer; sibling `.bin` buffers and textures are read from the model's folder. |
+| IFC (BIM) | `.ifc` | IFC2x3, IFC4 and IFC4x3. Element colours and transparency come from the file; unstyled elements stay visible. The geometry engine (~2 MB) downloads once, the first time you open an IFC file. |
+| STEP | `.step`, `.stp` | Solids and assemblies (faceted B-rep), each solid meshed on load. The OpenCascade engine (~7 MB) downloads once, the first time you open a STEP file. |
+
+The 3D view offers orbit, zoom and pan, view presets (Iso/Top/Front/Right), Fit, a wireframe toggle
+and a ground grid. Very large models are read inside the webview, so the file never leaves the machine.
+
+### 3D content inside a DWG / DXF
+
+A drawing's model space may hold 3D geometry of its own — 3DFACE, MESH, 3D polylines and polyface
+meshes. When it does, the toolbar gains a **3D** button that shows that content as facets and wireframe
+(the 2D sheets keep drawing their flattened outlines as before). ACIS solids (`SOLID3D`) are the one
+3D type that is not converted; the toolbar names every entity type a drawing holds that the viewer
+cannot draw yet.
+
+### Paired models (stub drawings)
+
+Some apps export a 3D model as `.model.glb`, `.model.ifc` or `.model.step` beside a DXF that itself
+holds no geometry — Planmind does this. Opening that DXF shows an **Open 3D model** button (in the
+toolbar and on the empty sheet) that opens the model sitting next to it, without hunting through
+Explorer.
 
 ## Keyboard and mouse
 

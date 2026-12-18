@@ -6,6 +6,8 @@
  * preventing silent runtime mismatches.
  */
 
+import type { Model3dPayload } from './types3d';
+
 export interface Point2D {
   x: number;
   y: number;
@@ -200,6 +202,8 @@ export interface ParsedDxf {
   /** Every dimension drawn on a page, for reading sizes; left out when there are none. */
   dimensions?: DimensionInfo[];
   skippedEntityTypes: string[];
+  /** 3D content the file also holds (3DFACE, MESH, 3D polylines), for the 3D view. */
+  model3d?: Model3dPayload;
   /** Problems worth telling the user about, e.g. a drawing cut short at the entity limit. */
   warnings?: string[];
   /**

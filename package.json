@@ -1,8 +1,8 @@
 {
   "name": "dwg-previewer",
   "displayName": "AutoCAD DWG & DXF Previewer",
-  "description": "View AutoCAD DWG and DXF drawings inside VS Code — no AutoCAD needed. Open .dwg and .dxf files instantly with pan, zoom, layer control and SVG/PNG export.",
-  "version": "1.4.2",
+  "description": "View AutoCAD DWG and DXF drawings inside VS Code — no AutoCAD needed. Open .dwg and .dxf files instantly with pan, zoom, layer control and SVG/PNG export. Also previews 3D models: GLB/glTF, IFC (BIM) and STEP.",
+  "version": "1.5.1",
   "publisher": "bumkom",
   "license": "GPL-3.0-or-later",
   "icon": "icon.png",
@@ -19,6 +19,15 @@
     "blueprint",
     "floor plan",
     "2d",
+    "3d",
+    "3d viewer",
+    "step",
+    "step viewer",
+    "ifc",
+    "ifc viewer",
+    "bim",
+    "glb",
+    "gltf",
     "viewer",
     "architecture",
     "engineering",
@@ -71,6 +80,21 @@
           },
           {
             "filenamePattern": "*.dxf"
+          },
+          {
+            "filenamePattern": "*.glb"
+          },
+          {
+            "filenamePattern": "*.gltf"
+          },
+          {
+            "filenamePattern": "*.ifc"
+          },
+          {
+            "filenamePattern": "*.step"
+          },
+          {
+            "filenamePattern": "*.stp"
           }
         ],
         "priority": "default"
@@ -197,10 +221,14 @@
   },
   "dependencies": {
     "@mlightcad/libredwg-web": "0.8.8",
-    "@modelcontextprotocol/sdk": "1.32.1"
+    "@modelcontextprotocol/sdk": "1.32.1",
+    "occt-import-js": "^0.0.23",
+    "three": "^0.187.0",
+    "web-ifc": "^0.0.81"
   },
   "devDependencies": {
     "@types/node": "^20.14.0",
+    "@types/three": "^0.187.0",
     "@types/vscode": "^1.85.0",
     "@vscode/vsce": "^3.2.0",
     "dxf-parser": "^1.1.2",

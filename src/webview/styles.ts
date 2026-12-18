@@ -300,6 +300,13 @@ export const WEBVIEW_STYLES = `
     /* The hint gives way first on a narrow editor; the numbers matter more. */
     .dwg-status-hint { flex: 0 1 auto; min-width: 0; opacity: 0.75; overflow: hidden; text-overflow: ellipsis; }
     .dwg-error { color: var(--dwg-error); padding: 16px; font-family: var(--vscode-editor-font-family, monospace); white-space: pre-wrap; margin: 0; }
+    /* Over the 3D canvas rather than instead of it: the renderer keeps its element mounted. */
+    .dwg-loading3d {
+      position: absolute; inset: 0;
+      display: flex; align-items: center; justify-content: center; gap: 12px;
+      background: var(--dwg-canvas); color: var(--dwg-text);
+      font-family: var(--vscode-font-family, sans-serif); font-size: 14px;
+    }
     .dwg-loading {
       display: flex; align-items: center; justify-content: center; gap: 12px;
       width: 100%; height: 100%; color: var(--dwg-text);

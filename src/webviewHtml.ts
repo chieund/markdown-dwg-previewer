@@ -9,7 +9,7 @@ export function webviewHtml(webview: vscode.Webview, extensionUri: vscode.Uri): 
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src ${webview.cspSource}; style-src 'unsafe-inline'; img-src data:;" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src ${webview.cspSource} 'wasm-unsafe-eval'; style-src 'unsafe-inline'; img-src data: blob:; font-src ${webview.cspSource}; connect-src ${webview.cspSource};" />
   <style>${WEBVIEW_STYLES}</style>
 </head>
 <body>
