@@ -67,7 +67,10 @@ async function main(): Promise<void> {
   const stagedName = 'model.' + format;
   fs.copyFileSync(source, path.join(stageDir, stagedName));
 
-  const bundle = fs.readFileSync(path.resolve(__dirname, '..', 'out', 'webview', 'main.js'), 'utf-8');
+  // The 3D bundle goes first, so the page finds it already loaded
+  const bundle = ['model3d.js', 'main.js']
+    .map((name) => fs.readFileSync(path.resolve(__dirname, '..', 'out', 'webview', name), 'utf-8'))
+    .join('\n');
   // --csp reproduces the extension's exact Content-Security-Policy: the bundle
   // moves to a separate file (script-src 'self') and fetch is bound to the
   // page's own origin, exactly what connect-src ${webview.cspSource} does.

@@ -1,5 +1,6 @@
 import * as vscode from 'vscode';
 import { WEBVIEW_STYLES } from './webview/styles';
+import { webviewCsp } from './webviewCsp';
 
 /** The page both the drawing editor and the comparison panel load; the script decides what to show. */
 export function webviewHtml(webview: vscode.Webview, extensionUri: vscode.Uri): string {
@@ -9,7 +10,7 @@ export function webviewHtml(webview: vscode.Webview, extensionUri: vscode.Uri): 
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src ${webview.cspSource} 'wasm-unsafe-eval'; style-src 'unsafe-inline'; img-src data: blob:; font-src ${webview.cspSource}; connect-src ${webview.cspSource};" />
+  <meta http-equiv="Content-Security-Policy" content="${webviewCsp(webview.cspSource)}" />
   <style>${WEBVIEW_STYLES}</style>
 </head>
 <body>

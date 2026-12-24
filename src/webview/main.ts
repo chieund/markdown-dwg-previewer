@@ -40,7 +40,7 @@ import {
 import { renderDiff } from './diffView';
 import { legibleColor } from './contrast';
 import { measureRuler, snapPoint } from './measureTool';
-import { closeModel3d, showModel3dData, showModel3dOpen } from './model3dView';
+import { LazyModel3d, loadModel3dScript } from './model3dLazy';
 import type { Model3dDataMessage, Model3dErrorMessage, Model3dOpenMessage, Model3dPayload, SiblingModel3d } from '../shared/types3d';
 
 declare function acquireVsCodeApi(): { postMessage(msg: unknown): void };
@@ -392,20 +392,7 @@ function buildEmptyState(page: DxfPage, hiddenLayers: Set<string>): HTMLElement 
     const action = document.createElement('button');
     action.className = 'dwg-empty-action';
     action.textContent = 'Open 3D view';
-    action.addEventListener('click', () => {
-      if (!dxfModel3d) return;
-      showModel3dData(
-        root,
-        {
-          type: 'MODEL3D_DATA',
-          name: scene?.pages[scene.pageIndex]?.name ?? 'drawing',
-          meshes: dxfModel3d.meshes,
-          skippedEntityTypes: dxfModel3d.skippedEntityTypes,
-          truncated: dxfModel3d.truncated,
-        },
-        backTo2d
-      );
-    });
+    action.addEventListener('click', open3dView);
     box.appendChild(action);
   }
 
@@ -1185,6 +1172,21 @@ function renderScene(
 
 let toolbarEl: HTMLElement | null = null;
 
+/** Only readable while this script first runs; the 3D bundle sits beside it. */
+const scriptUrl = (document.currentScript as HTMLScriptElement | null)?.src ?? '';
+const model3d = new LazyModel3d(() => loadModel3dScript(scriptUrl), show3dFailure);
+
+/** A 3D view that cannot open leaves the drawing on screen, when there is one. */
+function show3dFailure(message: string): void {
+  if (scene && !model3d.activeFormat()) {
+    showToolbarNotice(message);
+    return;
+  }
+  drawingKey = undefined;
+  model3d.close();
+  showError(message);
+}
+
 /** 3D content parsed out of the current DXF file, if it has any. */
 let dxfModel3d: Model3dPayload | null = null;
 /** A 3D model beside an empty drawing, offered when the sheet draws nothing. */
@@ -1203,27 +1205,30 @@ function add3dToggle(payload: Model3dPayload): void {
   button.className = 'dwg-layer-button';
   button.textContent = '3D';
   button.title = 'Show this file in a 3D view';
-  button.addEventListener('click', () => {
-    if (!dxfModel3d) return;
-    showModel3dData(
-      root,
-      {
-        type: 'MODEL3D_DATA',
-        name: scene?.pages[scene.pageIndex]?.name ?? 'drawing',
-        meshes: dxfModel3d.meshes,
-        skippedEntityTypes: dxfModel3d.skippedEntityTypes,
-        truncated: dxfModel3d.truncated,
-      },
-      backTo2d
-    );
-  });
+  button.addEventListener('click', open3dView);
   toolbarEl.appendChild(button);
+}
+
+/** Shows the current file's own 3D content, with a way back to the sheet. */
+function open3dView(): void {
+  if (!dxfModel3d) return;
+  model3d.showData(
+    root,
+    {
+      type: 'MODEL3D_DATA',
+      name: scene?.pages[scene.pageIndex]?.name ?? 'drawing',
+      meshes: dxfModel3d.meshes,
+      skippedEntityTypes: dxfModel3d.skippedEntityTypes,
+      truncated: dxfModel3d.truncated,
+    },
+    backTo2d
+  );
 }
 
 /** Back from the 3D view: the scene is still in memory, so redraw the sheet. */
 function backTo2d(): void {
   if (!scene) return;
-  closeModel3d();
+  model3d.close();
   renderScene(scene.pages, scene.skippedEntityTypes, warnings2d, objects, scene.insunits);
   if (dxfModel3d) add3dToggle(dxfModel3d);
   if (siblingModel3d) addSibling3dButton(siblingModel3d);
@@ -1432,6 +1437,9 @@ window.addEventListener('message', (event) => {
 
   if (message.type === 'DXF_DATA') {
     try {
+      // A save must not throw the user out of the 3D view they are in
+      const shown3d = model3d.activeFormat();
+      model3d.close();
       renderScene(message.pages, message.skippedEntityTypes, message.warnings, message.objects, message.units);
       // Only a drawing that rendered has a key the agent may use
       drawingKey = message.key;
@@ -1442,19 +1450,21 @@ window.addEventListener('message', (event) => {
       else dxfModel3d = null;
       // An empty drawing with a real 3D model beside it points at that model
       if (siblingModel3d) addSibling3dButton(siblingModel3d);
+      if (shown3d === 'dxf3d') open3dView();
+      else if (shown3d && siblingModel3d) vscodeApi.postMessage({ type: 'OPEN_3D_SIBLING', path: siblingModel3d.path });
     } catch (err) {
       showError(`Error rendering drawing:\n${describe(err)}`);
     }
   } else if (message.type === 'MODEL3D_OPEN') {
     drawingKey = undefined;
-    showModel3dOpen(root, message);
+    // Opened from a drawing, the model offers the way back to it
+    model3d.showOpen(root, message, scene ? backTo2d : undefined);
   } else if (message.type === 'MODEL3D_DATA') {
     drawingKey = undefined;
-    showModel3dData(root, message);
+    model3d.showData(root, message);
   } else if (message.type === 'MODEL3D_ERROR') {
-    drawingKey = undefined;
-    closeModel3d();
-    showError(message.message);
+    // E.g. the engine download was declined
+    show3dFailure(message.message);
   } else if (message.type === 'DIFF_DATA') {
     // The same bundle serves the comparison panel
     try {

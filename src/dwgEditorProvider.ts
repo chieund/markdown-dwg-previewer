@@ -8,7 +8,8 @@ import type { PreviewBridge } from './ai/previewBridge';
 import type { DrawingKey } from './shared/types';
 import { previewSource } from './previewSource';
 import { model3dFormatOfExtension, type Model3dFormat, type SiblingModel3d } from './shared/types3d';
-import { ensureWasmAsset, OCCT_WASM, WEB_IFC_WASM, type WasmAsset } from './threeD/assetManager';
+import { ensureWasmAsset } from './threeD/assetManager';
+import { OCCT_WASM, WEB_IFC_WASM, type WasmAsset } from './threeD/assets';
 
 /** CAD software writes a file in several steps; wait for it to settle before re-reading. */
 const RELOAD_DEBOUNCE_MS = 300;

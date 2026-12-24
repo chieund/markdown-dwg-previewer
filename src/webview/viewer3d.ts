@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
+import { toggleWireframe } from './wireframe';
 
 export type ViewPreset = 'iso' | 'top' | 'front' | 'right';
 
@@ -149,37 +150,10 @@ export class Viewer3d {
     this.wake();
   }
 
-  private setWireframe(on: boolean, root: THREE.Object3D = this.content): void {
-    root.traverse((node) => {
-      const mesh = node as THREE.Mesh;
-      const material = mesh.material as THREE.Material | THREE.Material[] | undefined;
-      if (!material) return;
-      for (const m of Array.isArray(material) ? material : [material]) {
-        if ('wireframe' in m) (m as THREE.MeshStandardMaterial).wireframe = on;
-      }
-    });
-    this.wake();
-  }
-
   toggleWireframe(): boolean {
-    const anySolid = this.anySolidMaterial();
-    const on = !anySolid;
-    this.setWireframe(on);
+    const on = toggleWireframe(this.content);
+    this.wake();
     return on;
-  }
-
-  /** Whether any mesh material currently draws faces — the wireframe toggle flips that. */
-  private anySolidMaterial(): boolean {
-    let solid = false;
-    this.content.traverse((node) => {
-      const mesh = node as THREE.Mesh;
-      const material = mesh.material as THREE.Material | THREE.Material[] | undefined;
-      if (!mesh.geometry || !material) return;
-      for (const m of Array.isArray(material) ? material : [material]) {
-        if ('wireframe' in m && !(m as THREE.MeshStandardMaterial).wireframe) solid = true;
-      }
-    });
-    return solid;
   }
 
   setGround(visible: boolean): void {
