@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import occtimportjs from './occt-import-js.browser';
 import type { OcctMesh, OcctReadStepResult } from './occt-import-js.browser';
 import type { Loaded3dModel } from './index';
+import { zUpToYUp } from '../orient';
 
 /** Mid gray, so solids without an assigned color still read on the dark canvas. */
 const FALLBACK_COLOR = 0xb0b0b0;
@@ -53,6 +54,7 @@ export async function loadStep(fileUri: string, engineUri: string): Promise<Load
     throw new Error('This STEP file holds no solid geometry (it may contain only wireframe or metadata).');
   }
 
+  zUpToYUp(root);
   const notes = [`${bodies} ${bodies === 1 ? 'body' : 'bodies'}`];
   return { root, notes };
 }

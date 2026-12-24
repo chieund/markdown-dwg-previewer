@@ -32,10 +32,10 @@ const FORMAT_LABELS: Record<string, string> = {
 };
 
 /** Host → webview: open a 3D file (GLB/GLTF/IFC/STEP), fetched from `fileUri`. */
-export function showModel3dOpen(root: HTMLElement, message: Model3dOpenMessage): void {
+export function showModel3dOpen(root: HTMLElement, message: Model3dOpenMessage, back?: () => void): void {
   closeModel3d();
   try {
-    const generation = build3dShell(root, message.name, message.format);
+    const generation = build3dShell(root, message.name, message.format, back);
     const viewer = active?.viewer;
     if (!viewer) return;
     show3dLoading(root);
@@ -70,7 +70,14 @@ export function showModel3dOpen(root: HTMLElement, message: Model3dOpenMessage):
  */
 export function showModel3dData(root: HTMLElement, message: Model3dDataMessage, back?: () => void): void {
   closeModel3d();
-  const generation = build3dShell(root, message.name, 'dxf3d', back);
+  let generation: number;
+  try {
+    generation = build3dShell(root, message.name, 'dxf3d', back);
+  } catch (err) {
+    // No WebGL: say so, instead of an empty canvas
+    show3dError(root, describeError(err));
+    return;
+  }
   const viewer = active?.viewer;
   if (!viewer) return;
   if (!message.meshes.length) {
@@ -89,6 +96,11 @@ export function showModel3dData(root: HTMLElement, message: Model3dDataMessage, 
     if (message.truncated) active.notes.push('Model cut short — it holds more geometry than the viewer collects');
     refresh3dStatus();
   }
+}
+
+/** The format on screen in the 3D view, or null while it is closed. */
+export function activeModel3dFormat(): string | null {
+  return active?.format ?? null;
 }
 
 export function closeModel3d(): void {

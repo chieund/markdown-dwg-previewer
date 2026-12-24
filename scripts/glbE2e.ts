@@ -41,7 +41,10 @@ async function main(): Promise<void> {
   fs.rmSync(stageDir, { recursive: true, force: true });
   fs.mkdirSync(stageDir, { recursive: true });
   fs.copyFileSync(source, path.join(stageDir, 'model.' + format));
-  const bundle = fs.readFileSync(path.resolve(__dirname, '..', 'out', 'webview', 'main.js'), 'utf-8');
+  // The 3D bundle goes first, so the page finds it already loaded
+  const bundle = ['model3d.js', 'main.js']
+    .map((name) => fs.readFileSync(path.resolve(__dirname, '..', 'out', 'webview', name), 'utf-8'))
+    .join('\n');
   /** Records what the webview would send the host, plus every console error. */
   const bootstrap = `
   window.acquireVsCodeApi = () => ({

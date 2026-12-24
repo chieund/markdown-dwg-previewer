@@ -2,7 +2,7 @@
   "name": "dwg-previewer",
   "displayName": "AutoCAD DWG & DXF Previewer",
   "description": "View AutoCAD DWG and DXF drawings inside VS Code — no AutoCAD needed. Open .dwg and .dxf files instantly with pan, zoom, layer control and SVG/PNG export. Also previews 3D models: GLB/glTF, IFC (BIM) and STEP.",
-  "version": "1.5.1",
+  "version": "1.5.2",
   "publisher": "bumkom",
   "license": "GPL-3.0-or-later",
   "icon": "icon.png",
@@ -232,7 +232,7 @@
     "@types/vscode": "^1.85.0",
     "@vscode/vsce": "^3.2.0",
     "dxf-parser": "^1.1.2",
-    "esbuild": "^0.24.0",
+    "esbuild": "^0.28.2",
     "typescript": "^5.5.0"
   },
   "overrides": {

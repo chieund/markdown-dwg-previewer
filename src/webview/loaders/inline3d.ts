@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { Model3dMesh } from '../../shared/types3d';
+import { zUpToYUp } from '../orient';
 
 /**
  * Builds three.js objects from the host's inline 3D geometry (DXF 3D content).
@@ -10,10 +11,11 @@ import type { Model3dMesh } from '../../shared/types3d';
  */
 export function buildInline3d(meshes: Model3dMesh[]): THREE.Group {
   const group = new THREE.Group();
+  const origin = firstPoint(meshes);
   for (const mesh of meshes) {
     if (!Array.isArray(mesh.positions) || mesh.positions.length < 3) continue;
     const geometry = new THREE.BufferGeometry();
-    geometry.setAttribute('position', new THREE.Float32BufferAttribute(mesh.positions, 3));
+    geometry.setAttribute('position', new THREE.BufferAttribute(relativeTo(origin, mesh.positions), 3));
     if (mesh.indices && mesh.indices.length > 0) geometry.setIndex(mesh.indices);
 
     if (mesh.lines) {
@@ -34,7 +36,20 @@ export function buildInline3d(meshes: Model3dMesh[]): THREE.Group {
       group.add(new THREE.Mesh(geometry, material));
     }
   }
+  zUpToYUp(group);
   return group;
+}
+
+function firstPoint(meshes: Model3dMesh[]): number[] {
+  return meshes.find((mesh) => Array.isArray(mesh.positions) && mesh.positions.length >= 3)?.positions.slice(0, 3) ?? [0, 0, 0];
+}
+
+/**
+ * Moves the model next to the origin before it is stored as float32: survey
+ * coordinates run to millions, where float32 cannot tell neighbouring points apart.
+ */
+function relativeTo(origin: number[], positions: number[]): Float32Array {
+  return Float32Array.from(positions, (value, i) => value - origin[i % 3]);
 }
 
 /** Whether any per-element colors will arrive, so the material knows to read them. */

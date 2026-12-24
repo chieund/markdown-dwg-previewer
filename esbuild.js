@@ -26,7 +26,17 @@ const webviewConfig = {
   outfile: 'out/webview/main.js',
   platform: 'browser',
   format: 'iife',
+  minify: true,
   sourcemap: true,
+};
+
+// The 3D view (three.js, web-ifc, the STEP glue), loaded by main.js the first
+// time a model is shown — see src/webview/model3dLazy.ts.
+const model3dConfig = {
+  ...webviewConfig,
+  entryPoints: ['src/webview/model3dView.ts'],
+  outfile: 'out/webview/model3d.js',
+  globalName: 'DwgModel3d',
 };
 
 // Corpus test harness. Output lands one level below the project root — the same
@@ -81,12 +91,14 @@ async function run() {
     const ctxExtension = await esbuild.context(extensionConfig);
     const ctxWebview = await esbuild.context(webviewConfig);
     const ctxWorker = await esbuild.context(workerConfig);
-    await Promise.all([ctxExtension.watch(), ctxWebview.watch(), ctxWorker.watch()]);
+    const ctxModel3d = await esbuild.context(model3dConfig);
+    await Promise.all([ctxExtension.watch(), ctxWebview.watch(), ctxModel3d.watch(), ctxWorker.watch()]);
     console.log('Watching for changes...');
   } else {
     await Promise.all([
       esbuild.build(extensionConfig),
       esbuild.build(webviewConfig),
+      esbuild.build(model3dConfig),
       esbuild.build(workerConfig),
     ]);
     console.log('Build complete.');

@@ -101,9 +101,16 @@ function normalize(v: Vector3D): Vector3D {
  * keeping with the rest of the renderer flattening everything to 2D.
  */
 export function extrusionMatrix(extrusion: Vector3D | undefined): Matrix2D {
-  if (!extrusion) return IDENTITY;
+  const axes = extrusionAxes(extrusion);
+  if (!axes) return IDENTITY;
+  return { a: axes.x.x, b: axes.x.y, c: axes.y.x, d: axes.y.y, e: 0, f: 0 };
+}
+
+/** The OCS axes in world coordinates, z included; undefined when the OCS is the world itself. */
+export function extrusionAxes(extrusion: Vector3D | undefined): { x: Vector3D; y: Vector3D; z: Vector3D } | undefined {
+  if (!extrusion) return undefined;
   const { x, y, z } = extrusion;
-  if (x === 0 && y === 0 && z === 1) return IDENTITY;
+  if (x === 0 && y === 0 && z === 1) return undefined;
 
   const n = normalize({ x, y, z });
   const worldAxis: Vector3D =
@@ -111,5 +118,5 @@ export function extrusionMatrix(extrusion: Vector3D | undefined): Matrix2D {
   const ax = normalize(cross(worldAxis, n));
   const ay = normalize(cross(n, ax));
 
-  return { a: ax.x, b: ax.y, c: ay.x, d: ay.y, e: 0, f: 0 };
+  return { x: ax, y: ay, z: n };
 }

@@ -2,6 +2,7 @@ import type { IEntity, IInsertEntity } from 'dxf-parser';
 import type { Model3dMesh, Model3dPayload } from '../shared/types3d';
 import type { ParseContext } from './parseDxf';
 import { resolveColor, resolveLayer } from './parseDxf';
+import { extrusionAxes } from './matrix';
 
 /**
  * Collects the 3D content of a DXF file — the geometry the 2D pipeline
@@ -21,28 +22,52 @@ const MAX_SEGMENTS = 600_000;
 /** Raw entities the collector may visit, mirroring the 2D walk's visit budget. */
 const MAX_VISITS = 2_000_000;
 
-/** How an INSERT (or a chain of them) places block geometry in space. */
+type Vec3 = [number, number, number];
+
+/** Block space → world: where the block's x, y and z axes point, and where its origin lands. */
 interface Placement {
-  ox: number;
-  oy: number;
-  oz: number;
-  sx: number;
-  sy: number;
-  sz: number;
-  /** Radians about z. */
-  rotZ: number;
+  x: Vec3;
+  y: Vec3;
+  z: Vec3;
+  origin: Vec3;
+}
+
+const WORLD: Placement = { x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1], origin: [0, 0, 0] };
+
+/** Turns a direction by the placement, without moving it. */
+function direct(t: Placement, [x, y, z]: Vec3): Vec3 {
+  return [
+    t.x[0] * x + t.y[0] * y + t.z[0] * z,
+    t.x[1] * x + t.y[1] * y + t.z[1] * z,
+    t.x[2] * x + t.y[2] * y + t.z[2] * z,
+  ];
+}
+
+function apply(t: Placement, point: Vec3): Vec3 {
+  const [x, y, z] = direct(t, point);
+  return [x + t.origin[0], y + t.origin[1], z + t.origin[2]];
+}
+
+/** The placement that applies `inner` first, then `outer`. */
+function compose(outer: Placement, inner: Placement): Placement {
+  return {
+    x: direct(outer, inner.x),
+    y: direct(outer, inner.y),
+    z: direct(outer, inner.z),
+    origin: apply(outer, inner.origin),
+  };
 }
 
 interface FaceBucket {
   positions: number[];
   indices: number[];
   vertices: number;
-  color: [number, number, number];
+  color: Vec3;
 }
 
 interface LineBucket {
   positions: number[];
-  color: [number, number, number];
+  color: Vec3;
 }
 
 interface Acc {
@@ -59,7 +84,7 @@ const Z_OF = (p: { z?: number }) => (typeof p.z === 'number' && Number.isFinite(
 
 export function collect3dModel(entities: IEntity[], context: ParseContext): Model3dPayload | undefined {
   const acc: Acc = { faces: new Map(), lines: new Map(), triangles: 0, segments: 0, visited: 0, truncated: false };
-  for (const raw of entities) walk(raw, context, [], null, 0, acc);
+  for (const raw of entities) walk(raw, context, WORLD, null, 0, acc);
   if (acc.faces.size === 0 && acc.lines.size === 0) return undefined;
 
   const meshes: Model3dMesh[] = [];
@@ -83,7 +108,7 @@ export function collect3dModel(entities: IEntity[], context: ParseContext): Mode
 function walk(
   raw: IEntity,
   context: ParseContext,
-  placements: Placement[],
+  placement: Placement,
   host: { layer: string; color: string } | null,
   depth: number,
   acc: Acc
@@ -98,36 +123,19 @@ function walk(
   const layer = resolveLayer(raw, host);
   const colorHex = resolveColor(raw, layer, context, host?.color ?? null);
   const color = hexToRgb(colorHex);
-  const place = (x: number, y: number, z: number): [number, number, number] => {
-    // Innermost placement first: block space → its insert → the outer ones → world
-    let [px, py, pz] = [x, y, z];
-    for (let i = placements.length - 1; i >= 0; i--) {
-      const t = placements[i];
-      px *= t.sx;
-      py *= t.sy;
-      pz *= t.sz;
-      if (t.rotZ !== 0) {
-        const cos = Math.cos(t.rotZ);
-        const sin = Math.sin(t.rotZ);
-        const rx = px * cos - py * sin;
-        py = px * sin + py * cos;
-        px = rx;
-      }
-      px += t.ox;
-      py += t.oy;
-      pz += t.oz;
-    }
-    return [px, py, pz];
-  };
+  const place = (x: number, y: number, z: number): Vec3 => apply(placement, [x, y, z]);
 
   switch (raw.type) {
     case 'INSERT':
-      expandInsert3d(raw as IInsertEntity, context, placements, { layer, color: colorHex }, depth, acc);
+      expandInsert3d(raw as IInsertEntity, context, placement, { layer, color: colorHex }, depth, acc);
       return;
 
     case '3DFACE': {
       const corners = (raw as { vertices?: { x: number; y: number; z?: number }[] }).vertices ?? [];
-      const world = corners.map((p) => place(p.x, p.y, Z_OF(p)));
+      // dxf-parser appends an empty corner after the real ones
+      const world = corners
+        .filter((p) => Number.isFinite(p.x) && Number.isFinite(p.y))
+        .map((p) => place(p.x, p.y, Z_OF(p)));
       addFacet(world, color, acc);
       return;
     }
@@ -218,7 +226,7 @@ function walk(
 function expandInsert3d(
   insert: IInsertEntity,
   context: ParseContext,
-  placements: Placement[],
+  placement: Placement,
   host: { layer: string; color: string },
   depth: number,
   acc: Acc
@@ -230,10 +238,28 @@ function expandInsert3d(
   const sx = insert.xScale ?? 1;
   const sy = insert.yScale ?? 1;
   const sz = (insert as unknown as { zScale?: number }).zScale ?? 1;
-  const rotZ = ((insert.rotation ?? 0) * Math.PI) / 180;
-  const px = insert.position?.x ?? 0;
-  const py = insert.position?.y ?? 0;
-  const pz = Z_OF(insert.position ?? {});
+  const rotation = ((insert.rotation ?? 0) * Math.PI) / 180;
+  const cos = Math.cos(rotation);
+  const sin = Math.sin(rotation);
+  const base = block.position ?? { x: 0, y: 0 };
+
+  // A mirrored INSERT gives its position and rotation in its own coordinate system
+  const axes = extrusionAxes(insert.extrusionDirection);
+  const outer = axes
+    ? compose(placement, {
+        x: [axes.x.x, axes.x.y, axes.x.z],
+        y: [axes.y.x, axes.y.y, axes.y.z],
+        z: [axes.z.x, axes.z.y, axes.z.z],
+        origin: [0, 0, 0],
+      })
+    : placement;
+  /** Rotated and moved to the insertion point; the grid and the block live in here. */
+  const turned = compose(outer, {
+    x: [cos, sin, 0],
+    y: [-sin, cos, 0],
+    z: [0, 0, 1],
+    origin: [insert.position?.x ?? 0, insert.position?.y ?? 0, Z_OF(insert.position ?? {})],
+  });
 
   // A grid of copies walks the same spacing rule the 2D expansion uses
   const columns = Math.max(1, insert.columnCount ?? 1);
@@ -243,30 +269,25 @@ function expandInsert3d(
 
   for (let row = 0; row < rows; row++) {
     for (let column = 0; column < columns; column++) {
-      const placement: Placement = {
-        ox: px + column * columnSpacing * sx,
-        oy: py + row * rowSpacing * sy,
-        oz: pz,
-        sx,
-        sy,
-        sz,
-        rotZ,
-      };
-      // The block's base point is what the INSERT pins to the position
-      const base = block.position ?? { x: 0, y: 0 };
-      const shift: Placement = { ox: -base.x, oy: -base.y, oz: -Z_OF(base), sx: 1, sy: 1, sz: 1, rotZ: 0 };
-      for (const raw of block.entities) {
-        walk(raw, context, [shift, placement, ...placements], host, depth + 1, acc);
-      }
+      const copy = compose(turned, {
+        x: [sx, 0, 0],
+        y: [0, sy, 0],
+        z: [0, 0, sz],
+        // The block's base point is what the INSERT pins to the position
+        origin: [column * columnSpacing - base.x * sx, row * rowSpacing - base.y * sy, -Z_OF(base) * sz],
+      });
+      for (const raw of block.entities) walk(raw, context, copy, host, depth + 1, acc);
+      if (acc.truncated) return;
     }
   }
 }
 
-/** Adds one facet (a 3- or 4-corner loop) as one or two triangles. */
-function addFacet(world: [number, number, number][], color: [number, number, number], acc: Acc): void {
+/** Adds one facet as a fan of triangles: one for three corners, two for four, and so on. */
+function addFacet(world: Vec3[], color: Vec3, acc: Acc): void {
   if (world.length === 4 && samePoint(world[2], world[3])) world = world.slice(0, 3);
-  if (world.length < 3) return;
-  if (acc.triangles + (world.length === 3 ? 1 : 2) > MAX_TRIANGLES) {
+  if (world.length < 3 || !world.every((p) => p.every(Number.isFinite))) return;
+  const triangles = world.length - 2;
+  if (acc.triangles + triangles > MAX_TRIANGLES) {
     acc.truncated = true;
     return;
   }
@@ -274,16 +295,11 @@ function addFacet(world: [number, number, number][], color: [number, number, num
   const base = bucket.vertices;
   for (const [x, y, z] of world) bucket.positions.push(x, y, z);
   bucket.vertices += world.length;
-  if (world.length === 3) {
-    bucket.indices.push(base, base + 1, base + 2);
-    acc.triangles += 1;
-  } else {
-    bucket.indices.push(base, base + 1, base + 2, base, base + 2, base + 3);
-    acc.triangles += 2;
-  }
+  for (let i = 1; i <= triangles; i++) bucket.indices.push(base, base + i, base + i + 1);
+  acc.triangles += triangles;
 }
 
-function addSegment(a: [number, number, number], b: [number, number, number], color: [number, number, number], acc: Acc): void {
+function addSegment(a: Vec3, b: Vec3, color: Vec3, acc: Acc): void {
   if (acc.segments + 1 > MAX_SEGMENTS) {
     acc.truncated = true;
     return;
@@ -293,7 +309,7 @@ function addSegment(a: [number, number, number], b: [number, number, number], co
   acc.segments += 1;
 }
 
-function faceBucket(color: [number, number, number], acc: Acc): FaceBucket {
+function faceBucket(color: Vec3, acc: Acc): FaceBucket {
   const key = color.join(',');
   let bucket = acc.faces.get(key);
   if (!bucket) {
@@ -303,7 +319,7 @@ function faceBucket(color: [number, number, number], acc: Acc): FaceBucket {
   return bucket;
 }
 
-function lineBucket(color: [number, number, number], acc: Acc): LineBucket {
+function lineBucket(color: Vec3, acc: Acc): LineBucket {
   const key = color.join(',');
   let bucket = acc.lines.get(key);
   if (!bucket) {
@@ -313,12 +329,12 @@ function lineBucket(color: [number, number, number], acc: Acc): LineBucket {
   return bucket;
 }
 
-function samePoint(a: [number, number, number], b: [number, number, number]): boolean {
+function samePoint(a: Vec3, b: Vec3): boolean {
   return a[0] === b[0] && a[1] === b[1] && a[2] === b[2];
 }
 
 /** '#rrggbb' → rgb 0..1, the wire format's color. Unparseable colors stay gray. */
-function hexToRgb(hex: string): [number, number, number] {
+function hexToRgb(hex: string): Vec3 {
   const value = Number.parseInt(hex.replace('#', ''), 16);
   if (!Number.isFinite(value) || hex.length !== 7) return [0.72, 0.72, 0.72];
   return [((value >> 16) & 0xff) / 255, ((value >> 8) & 0xff) / 255, (value & 0xff) / 255];
